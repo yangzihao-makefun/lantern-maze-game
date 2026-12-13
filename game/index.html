@@ -1,0 +1,78 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Lantern Maze — Find the Dawn Door</title>
+<style>body{margin:0;background:#0b1020;color:#f5e9c9;font-family:Georgia,serif;display:flex;flex-direction:column;align-items:center}h1{margin:10px 0 2px;font-size:30px;letter-spacing:2px}.sub{color:#b9c4e8;margin-bottom:8px}canvas{background:#141b33;border:3px solid #d9a441;border-radius:10px;box-shadow:0 0 40px #000}.hud{display:flex;gap:22px;margin:8px;font-size:18px}button{background:#d9a441;border:0;padding:7px 16px;border-radius:6px;font-weight:bold;cursor:pointer}</style></head>
+<body><h1>🏮 LANTERN MAZE</h1><div class="sub">Carry the lantern through the night maze. Collect 3 dawn gems, then reach the glowing Dawn Door. WASD / arrows / click a neighbouring tile.</div>
+<canvas id="c" width="960" height="600"></canvas>
+<div class="hud"><span id="time">⏱ 0.0s</span><span id="steps">👣 0 steps</span><span id="gems">💎 0 / 3 gems</span><span id="lvl">Level 1</span><button onclick="newLevel(level)">↻ Restart level</button><button onclick="newLevel(level+1)">Next maze →</button></div>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d');
+let level=1,cols=21,rows=13,cell=38,ox=40,oy=40,walls=[],px=0,py=0,ex=0,ey=0,gems=[],seen=new Set(),steps=0,t0=Date.now(),won=false,seed=7;
+function rnd(){seed=(seed*1103515245+12345)%2147483648;return seed/2147483648}
+function gen(){walls=Array.from({length:rows},()=>Array.from({length:cols},()=>({n:1,s:1,w:1,e:1,v:0})));
+ let stack=[[0,0]];walls[0][0].v=1;
+ while(stack.length){let[cx,cy]=stack[stack.length-1];let opts=[];
+  [[0,-1,'n','s'],[0,1,'s','n'],[-1,0,'w','e'],[1,0,'e','w']].forEach(([dx,dy,a,b])=>{let nx=cx+dx,ny=cy+dy;if(nx>=0&&ny>=0&&nx<cols&&ny<rows&&!walls[ny][nx].v)opts.push([nx,ny,a,b])});
+  if(!opts.length){stack.pop();continue}let[nx,ny,a,b]=opts[Math.floor(rnd()*opts.length)];
+  walls[cy][cx][a]=0;walls[ny][nx][b]=0;walls[ny][nx].v=1;stack.push([nx,ny])}
+ // knock extra loops so it feels like a garden, not a corridor
+ for(let i=0;i<14;i++){let cx=1+Math.floor(rnd()*(cols-2)),cy=Math.floor(rnd()*rows);walls[cy][cx].e=0;walls[cy][cx+1].w=0}}
+function newLevel(l){level=l;seed=1000+l*7919;cols=19+l*2;rows=13;cell=Math.min(40,820/cols);ox=(700-cols*cell)/2+10;oy=55;
+ gen();px=0;py=rows-1;ex=cols-1;ey=0;steps=0;t0=Date.now();won=false;seen=new Set();
+ gems=[[cols-1,rows-1],[Math.floor(cols/2),0],[Math.floor(cols/2),Math.floor(rows/2)]].map(([a,b])=>({x:a,y:b,got:false}));
+ mark();draw()}
+function mark(){for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){let a=px+dx,b=py+dy;if(a>=0&&b>=0&&a<cols&&b<rows)seen.add(a+','+b)}}
+function beep(f){try{let a=new(window.AudioContext||webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.frequency.value=f;g.gain.value=.06;o.connect(g);g.connect(a.destination);o.start();g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.18);o.stop(a.currentTime+.2)}catch(e){}}
+function move(dx,dy){if(won)return;let w=walls[py][px];
+ if(dx==1&&w.e||dx==-1&&w.w||dy==1&&w.s||dy==-1&&w.n){beep(140);return}
+ px+=dx;py+=dy;steps++;beep(520);mark();
+ gems.forEach(g=>{if(!g.got&&g.x==px&&g.y==py){g.got=true;beep(990)}});
+ if(px==ex&&py==ey&&gems.every(g=>g.got)){won=true;beep(1320)}draw()}
+addEventListener('keydown',e=>{let k=e.key.toLowerCase();
+ if(k=='arrowup'||k=='w')move(0,-1);if(k=='arrowdown'||k=='s')move(0,1);
+ if(k=='arrowleft'||k=='a')move(-1,0);if(k=='arrowright'||k=='d')move(1,0)});
+cv.onclick=e=>{let r=cv.getBoundingClientRect(),mx=(e.clientX-r.left)*960/r.width,my=(e.clientY-r.top)*600/r.height;
+ let tx=Math.floor((mx-ox)/cell),ty=Math.floor((my-oy)/cell);
+ if(Math.abs(tx-px)+Math.abs(ty-py)==1)move(tx-px,ty-py)};
+function draw(){x.fillStyle='#141b33';x.fillRect(0,0,960,600);
+ x.fillStyle='#f5e9c9';x.font='bold 24px Georgia';x.fillText('The night garden — level '+level,30,36);
+ for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){let a=ox+i*cell,b=oy+j*cell,dist=Math.hypot(i-px,j-py);
+  let lit=Math.max(0,1-dist/4.2);
+  x.fillStyle=seen.has(i+','+j)?`rgb(${34+lit*70},${42+lit*62},${72+lit*40})`:'#10162a';
+  x.fillRect(a,b,cell,cell);
+  if(!seen.has(i+','+j))continue;
+  x.strokeStyle=`rgba(217,164,65,${.35+lit*.65})`;x.lineWidth=4;x.beginPath();let w=walls[j][i];
+  if(w.n){x.moveTo(a,b);x.lineTo(a+cell,b)}if(w.s){x.moveTo(a,b+cell);x.lineTo(a+cell,b+cell)}
+  if(w.w){x.moveTo(a,b);x.lineTo(a,b+cell)}if(w.e){x.moveTo(a+cell,b);x.lineTo(a+cell,b+cell)}x.stroke()}
+ // dawn door
+ let dx=ox+ex*cell,dy=oy+ey*cell;x.fillStyle=gems.every(g=>g.got)?'#ffd75e':'#7a6a3a';
+ x.fillRect(dx+7,dy+4,cell-14,cell-4);x.fillStyle='#3a2a05';x.font='bold 15px Georgia';x.fillText('🚪',dx+8,dy+cell-9);
+ gems.forEach(g=>{if(!g.got&&seen.has(g.x+','+g.y)){x.font='22px serif';x.fillText('💎',ox+g.x*cell+7,oy+g.y*cell+cell-9)}});
+ // lantern glow + player
+ let cxp=ox+px*cell+cell/2,cyp=oy+py*cell+cell/2;
+ let gr=x.createRadialGradient(cxp,cyp,5,cxp,cyp,cell*3.4);gr.addColorStop(0,'rgba(255,190,80,.5)');gr.addColorStop(1,'rgba(255,190,80,0)');
+ x.fillStyle=gr;x.beginPath();x.arc(cxp,cyp,cell*3.4,0,7);x.fill();
+ x.font='26px serif';x.fillText('🏮',cxp-14,cyp+10);
+ // minimap that fills as you explore
+ let mx=735,my=70,ms=9;x.fillStyle='#0d1330';x.fillRect(mx-8,my-30,cols*ms+16,rows*ms+70);
+ x.fillStyle='#f5e9c9';x.font='bold 16px Georgia';x.fillText('Map (fills as you go)',mx,my-10);
+ seen.forEach(k=>{let[a,b]=k.split(',').map(Number);x.fillStyle='#3d5a99';x.fillRect(mx+a*ms,my+b*ms,ms-1,ms-1)});
+ x.fillStyle='#ffd75e';x.fillRect(mx+ex*ms,my+ey*ms,ms,ms);
+ x.fillStyle='#ff8c42';x.beginPath();x.arc(mx+px*ms+4,my+py*ms+4,5,0,7);x.fill();
+ x.fillStyle='#b9c4e8';x.font='15px Georgia';
+ x.fillText('Explored '+Math.round(seen.size/(cols*rows)*100)+'%',mx,my+rows*ms+24);
+ x.fillText(gems.every(g=>g.got)?'Door is open — go!':'Find 3 gems to open the door',mx,my+rows*ms+46);
+ document.getElementById('steps').textContent='👣 '+steps+' steps';
+ document.getElementById('gems').textContent='💎 '+gems.filter(g=>g.got).length+' / 3 gems';
+ document.getElementById('lvl').textContent='Level '+level;
+ if(won){x.fillStyle='rgba(10,14,30,.82)';x.fillRect(180,190,600,190);
+  x.fillStyle='#ffd75e';x.font='bold 42px Georgia';x.fillText('🌅 Dawn reached!',300,260);
+  x.fillStyle='#fff';x.font='22px Georgia';
+  x.fillText('Time '+((Date.now()-t0)/1000).toFixed(1)+'s · '+steps+' steps · level '+level,320,305);
+  x.fillText('Press “Next maze” for a bigger garden.',320,340)}}
+setInterval(()=>{if(!won)document.getElementById('time').textContent='⏱ '+((Date.now()-t0)/1000).toFixed(1)+'s'},100);
+newLevel(1);
+let shot=new URLSearchParams(location.search).get('shot');
+if(shot=='play'||shot=='end'){ // walk a visible trail for screenshots
+ for(let i=0;i<26;i++){let dirs=[[1,0],[0,-1],[0,1],[-1,0]].filter(([a,b])=>{let w=walls[py][px];return !(a==1&&w.e||a==-1&&w.w||b==1&&w.s||b==-1&&w.n)});
+  let d=dirs[i%dirs.length];if(d)move(d[0],d[1])}}
+if(shot=='end'){gems.forEach(g=>g.got=true);px=ex;py=ey;steps=87;won=true;mark();draw()}
+</script></body></html>
